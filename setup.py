@@ -42,4 +42,9 @@ setup(
         'Pillow',
         'tabulate',
     ],
+    entry_points={
+        'console_scripts': [
+            'run_match = pymatchseries.run_match:main'
+        ]
+    },
 )

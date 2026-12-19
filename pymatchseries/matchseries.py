@@ -147,7 +147,11 @@ class MatchSeries:
                 "supported. Supported are "
                 "numpy arrays, dask arrays, and hyperspy Signal2D objects."
             )
+        if path is not None:
+            path = path + "/"
+            print(f"saving file to {path}")
         if path is None:
+            print(f"none")
             try:
                 # this will only work for some hspy datasets with the right metadata
                 p, fn = os.path.split(data.metadata.General.original_filename)
@@ -333,10 +337,13 @@ class MatchSeries:
         frms = self.configuration._get_frame_list()
         return frame in frms
 
-    def __load_deformation(self, frame_index, axis="x", refined=True):
+    def __load_deformation(self, frame_index, axis="x", refined=True, stage_override=None):
         """Instruction to load a single array lazily"""
         result_folder = self.output_folder_path
         stage, bznumber = self.configuration._get_stage_bznum()
+        if stage_override is not None:
+            print(f'overriding corrected deformations from stage {stage} with {stage_override}')
+            stage = stage_override
         xr = "-r" if (frame_index != 0 and refined) else ""
         ax = 0 if axis == "x" else 1
         path = str(
@@ -350,13 +357,13 @@ class MatchSeries:
         deformation = da.from_delayed(loader, shape, dtype=float)
         return deformation
 
-    def __load_deformations_data_lazy(self, refined=True):
+    def __load_deformations_data_lazy(self, refined=True, stage_override=None):
         """Return all deformations as dask array"""
         dxs = []
         dys = []
         for i in self.configuration._get_frame_index_iterator():
-            dx = self.__load_deformation(i, "x", refined)
-            dy = self.__load_deformation(i, "y", refined)
+            dx = self.__load_deformation(i, "x", refined, stage_override=stage_override)
+            dy = self.__load_deformation(i, "y", refined, stage_override=stage_override)
             dxs.append(dx)
             dys.append(dy)
         defx = da.stack(dxs, axis=0)
@@ -416,7 +423,7 @@ class MatchSeries:
             and (raw.shape[0] >= maxframes)
         )
 
-    def get_deformed_images(self, data=None, **kwargs):
+    def get_deformed_images(self, data=None, stage_override=None, **kwargs):
         """
         Return a stack of images with the deformations applied
         """
@@ -435,7 +442,7 @@ class MatchSeries:
             raise TypeError("Unexpected data type")
         frames = self.configuration._get_frame_list()
         dt = dt[frames]
-        defx, defy = self.__load_deformations_data_lazy()
+        defx, defy = self.__load_deformations_data_lazy(stage_override=stage_override)
         defx = defx.rechunk(dt.chunks)
         defy = defy.rechunk(dt.chunks)
         defdt = dt.map_blocks(_map_deform_image, defx, defy, dtype=float)
